@@ -1,0 +1,43 @@
+# Business data / spreadsheets / images / distributable bundles
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.tsv
+*.zip
+*.png
+*.jpg
+*.jpeg
+*.pdf
+~$*
+# Generated output and raw extraction snapshots
+/outputs/
+/inputs.json
+/inspection.txt
+/inspect_inputs.py
+/inspect_shipping.py
+/发货流程自动化实现.md
+# Private per-user configuration
+*.local.json
+*.local.yaml
+*.local.yml
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+secrets*.json
+# Runtime / caches / editor state
+.runtime/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
