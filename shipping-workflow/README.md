@@ -13,9 +13,10 @@ python scripts/run.py --config references/config.local.json --output outputs/本
 
 ```text
 请使用 shipping-workflow 制作发货资料，先输出关联宽表，再输出逐票货代表、订单申报和逐订单报关资料。
+表一与表二均以 FNSKU 原始文本精确关联，区分大小写，不去除空格；不回退到 SKU/MSKU。
 表一文件路径：
 表二路径：（默认 skill/assets/产品关联信息表.xlsx）
-每票匹配国家（有重复 MSKU 时填写）：
+每票匹配国家（有重复 FNSKU 时填写）：
 Amazon Reference ID（按货件编号填写；默认空）：
 目标仓库代码（按货件编号填写）：
 合并订单组（逐组列货件编号；默认不合并）：

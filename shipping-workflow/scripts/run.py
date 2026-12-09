@@ -13,6 +13,13 @@ COMPANY=""
 DEFAULTS={"报送类型":1,"报送状态":2,"订单类型":"W","电商平台代码":"无","电商平台名称":"无","运杂费":0,"币制":"502","备注":"","计量单位":"007","明细币制":"502","明细备注":"","境内发货人":COMPANY,"生产销售单位":COMPANY,"出境关别":"3104 北仑海关","境外收货人":"Amazon.com, Inc.","监管方式":"9810","贸易国":"美国","抵运国":"美国","成交方式":"C&F"}
 DROP={"包装箱重量（千克）","箱子长度（厘米）","箱子宽度（厘米）","箱子高度（厘米）"}
 def norm(v): return str(v or '').strip()
+def match_products(products, fnsku, country=None):
+ # Identifiers are raw text: never trim or fold case; empty keys never join.
+ if not isinstance(fnsku,str) or not fnsku.strip(): return []
+ matches=[p for p in products if isinstance(p.get('FNSKU'),str) and p['FNSKU']==fnsku]
+ if country: matches=[p for p in matches if norm(p.get('国家'))==country]
+ return matches
+
 def num(v):
  if v is None or v=='': raise ValueError('缺失数值，不能按零计算')
  return Decimal(str(v))
@@ -46,6 +53,7 @@ def read_shipment(p):
  header=next(i for i,r in enumerate(rows) if any(norm(v).lower()=='sku' for v in r))
  meta={norm(r[0]):r[1] for r in rows[:header] if len(r)>1 and r[0] and r[1] is not None}
  hs=[norm(v) for v in rows[header]]
+ if 'FNSKU' not in hs: raise ValueError('表一缺少 FNSKU 字段，不能回退到 SKU/MSKU 匹配')
  out=[]
  for r in rows[header+1:]:
   d=dict(zip(hs,r))
@@ -86,6 +94,7 @@ def run(cfg,out):
  if not re.fullmatch(r'\d{12}00',stamp): raise ValueError('报送时间须为14位且秒为00')
  pw=openpyxl.load_workbook(cfg.get('products',ROOT/'assets/产品关联信息表.xlsx'),data_only=True)
  ps=pw.active;heads=[norm(c.value) for c in ps[1]]
+ if 'FNSKU' not in heads: raise ValueError('表二缺少 FNSKU 字段，不能回退到 SKU/MSKU 匹配')
  products=[dict(zip(heads,[c.value for c in row]))|{'_row':row[0].row} for row in list(ps)[1:]]
  images={im.anchor._from.row+1:im._data() for im in ps._images}
  rows=[];issues=[]; shipments={}
@@ -97,13 +106,12 @@ def run(cfg,out):
   if sid in shipments: raise ValueError('重复货件输入：'+sid)
   shipments[sid]=data[0]['货件名称']
   for d in data:
-   matches=[p for p in products if norm(p.get('MSKU'))==norm(d['SKU'])]
    country=cfg.get('match_country',{}).get(sid)
-   if country: matches=[p for p in matches if norm(p.get('国家'))==country]
+   matches=match_products(products,d.get('FNSKU'),country)
    base={('表一.'+k if k in heads else k):v for k,v in d.items()}
    if len(matches)!=1:
     rows.append({**dict.fromkeys(heads),**base,'关联状态':f'匹配 {len(matches)} 行'})
-    issues.append(f'{sid} / {d["SKU"]}: 匹配 {len(matches)} 行；请指定国家或修正主表，不自动扩行')
+    issues.append(f'{sid} / FNSKU={d.get("FNSKU")!r}: 匹配 {len(matches)} 行；检查 FNSKU 原文及大小写，重复时指定国家或修正主表，不自动扩行')
     continue
    p=matches[0];r={**p,**base,'关联状态':'已匹配','_image':images.get(p['_row'])}
    # SKU collision is kept as 表一.SKU; table-two SKU stays intact.
