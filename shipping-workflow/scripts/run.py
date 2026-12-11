@@ -98,11 +98,29 @@ def require_prompt_inputs(cfg, shipment_ids):
   if not supplied(cfg.get('routes',{}).get(sid)) and not supplied(cfg.get('route')):missing.append(f'{sid}：指定路线（route 或 routes）')
  if missing:raise ValueError('请补充以下提示词信息后重新生成：\n- '+'\n- '.join(missing))
 
+def create_delivery_folder(base, shipment_data):
+ names=[]
+ for data in shipment_data:
+  if not data:raise ValueError('表一没有商品明细，无法确定货件名称')
+  current={str(r.get('货件名称') or '').strip() for r in data}
+  if len(current)!=1 or not next(iter(current)):raise ValueError('每份表一必须有唯一且非空的货件名称')
+  names.append(next(iter(current)))
+ if not names:raise ValueError('至少需要一份发货信息表')
+ name=safe('+'.join(dict.fromkeys(names)))
+ if not name:raise ValueError('货件名称无法作为文件夹名称')
+ if name.split('.')[0].upper() in {'CON','PRN','AUX','NUL',*[f'COM{i}' for i in range(1,10)],*[f'LPT{i}' for i in range(1,10)]}:name='_'+name
+ base=Path(base);base.mkdir(parents=True,exist_ok=True)
+ index=1
+ while True:
+  folder=base/(name if index==1 else f'{name} ({index})')
+  try:folder.mkdir();return folder
+  except FileExistsError:index+=1
+
 def run(cfg,out):
  shipment_data=[read_shipment(Path(path)) for path in cfg['shipments']]
  require_prompt_inputs(cfg,list(dict.fromkeys(r['货件编号'] for data in shipment_data for r in data)))
  cfg=dict(cfg);cfg['forwarder']=cfg['forwarder'].strip()
- out=Path(out);out.mkdir(parents=True,exist_ok=True)
+ out=create_delivery_folder(out,shipment_data)
  local_path=ROOT/'assets/defaults.local.json'
  local_defaults=json.loads(local_path.read_text(encoding='utf-8-sig')) if local_path.exists() else {}
  defaults={**DEFAULTS,**local_defaults,**{k:v for k,v in cfg.get('defaults',{}).items() if v is not None and v!=''}}
@@ -137,7 +155,7 @@ def run(cfg,out):
    rows.append(r)
  table(rows,out/'关联宽表.xlsx')
  if issues:
-  (out/'需处理事项.json').write_text(json.dumps(issues,ensure_ascii=False,indent=2),encoding='utf-8');return
+  (out/'需处理事项.json').write_text(json.dumps(issues,ensure_ascii=False,indent=2),encoding='utf-8');return out
  required=['唯一/默认报关单价','报关HSCODE','中文报关名','单品毛重','单箱重量','外箱规格长','外箱规格宽','外箱规格高']
  for r in rows:
   for k in required:
@@ -227,6 +245,8 @@ def run(cfg,out):
   save(cw,out/(safe(oid)+'.xlsx'))
  issues.append('已按用户指定口径：货代金额=单价×箱数；货代总净重=单品毛重×箱数。申报金额直接累计，可能不等于申报数量×平均单价。')
  (out/'生成报告.json').write_text(json.dumps({'时间':stamp,'货件数':len(shipments),'订单数':len(orders),'提示':issues},ensure_ascii=False,indent=2),encoding='utf-8')
+ return out
 if __name__=='__main__':
  ap=argparse.ArgumentParser();ap.add_argument('--config',required=True);ap.add_argument('--output',required=True);a=ap.parse_args()
- run(json.loads(Path(a.config).read_text(encoding='utf-8-sig')),a.output)
+ result=run(json.loads(Path(a.config).read_text(encoding='utf-8-sig')),a.output)
+ print('文件已保存至：'+str(result.resolve()))

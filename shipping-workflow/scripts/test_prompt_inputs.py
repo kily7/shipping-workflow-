@@ -2,9 +2,21 @@ import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import openpyxl
-from run import require_prompt_inputs, run, order_country
+from run import require_prompt_inputs, run, order_country, create_delivery_folder
 
 class PromptInputTests(unittest.TestCase):
+ def test_delivery_folder_is_named_and_does_not_overwrite(self):
+  with TemporaryDirectory() as tmp:
+   data=[[{'货件名称':'测试货件'}]]
+   a=create_delivery_folder(tmp,data);(a/'keep.txt').write_text('keep')
+   b=create_delivery_folder(tmp,data)
+   self.assertEqual(a.name,'测试货件');self.assertEqual(b.name,'测试货件 (2)')
+   self.assertEqual((a/'keep.txt').read_text(),'keep')
+ def test_batch_folder_and_invalid_characters(self):
+  with TemporaryDirectory() as tmp:
+   folder=create_delivery_folder(tmp,[[{'货件名称':'票一/名称'}],[{'货件名称':'票二'}]])
+   self.assertEqual(folder.name,'票一_名称+票二')
+   self.assertEqual(folder.parent,Path(tmp))
  def complete(self):
   return {'forwarder':'华洋达','match_country':{'DEMO1':'甲国','DEMO2':'乙国'},'amazon_reference_ids':{'DEMO1':'REF1','DEMO2':'REF2'},'route':'DEMO-ROUTE'}
  def test_order_country_is_shared_and_conflicting_merges_rejected(self):
