@@ -3,9 +3,11 @@
     "本地资料/发货信息.xlsx"
   ],
   "match_country": {
-    "YOUR_SHIPMENT_ID": "匹配国家"
+    "YOUR_SHIPMENT_ID": ""
   },
-  "amazon_reference_ids": {},
+  "amazon_reference_ids": {
+    "YOUR_SHIPMENT_ID": ""
+  },
   "merge_groups": [],
   "warehouses": {
     "YOUR_SHIPMENT_ID": "YOUR_WAREHOUSE"
@@ -15,7 +17,7 @@
     "境内发货人": "",
     "生产销售单位": ""
   },
-  "forwarder": "华洋达",
-  "route": "请填写渠道表中的准确路线代码或完整说明",
+  "forwarder": "",
+  "route": "",
   "routes": {}
 }

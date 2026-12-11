@@ -82,7 +82,7 @@ def write_huayangda(cfg,defaults,sid,name,rows,destination,root):
  sheet=w['订单信息'];channels=w['渠道表 跟随系统数据'];warehouses=w['仓库编码表 跟随系统数据']
  warehouse=cfg.get('warehouses',{}).get(sid) or warehouse_from_name(name,warehouses)
  if not any(r[1]==warehouse for r in warehouses.iter_rows(min_row=2,values_only=True)):raise ValueError('FBA仓库编码未在模板仓库表中找到：'+warehouse)
- route=resolve_route(channels,cfg.get('routes',{}).get(sid) or cfg.get('route'))
+ route=resolve_route(channels,(cfg.get('routes',{}).get(sid) or '').strip() or cfg.get('route'))
  changes={'B2':defaults.get('客户编码') or 'HXGJ0','B3':sid,'B4':route,'B5':defaults.get('报关方式') or '报关','B6':defaults.get('清关方式') or '包税','B7':sum(Decimal(str(r['箱子总数'])) for r in rows),'B8':defaults.get('交货仓库') or '宁波仓','F2':warehouse}
  # Clear old detail constants only; never replace an original formula.
  for row in sheet.iter_rows(min_row=18):

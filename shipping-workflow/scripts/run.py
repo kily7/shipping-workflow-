@@ -83,7 +83,20 @@ def legacy_template(template_path):
   s.sheet_properties.pageSetUpPr.fitToPage=True;s.page_setup.orientation='landscape';s.page_setup.paperSize=s.PAPERSIZE_A4;s.page_setup.fitToWidth=1;s.page_setup.fitToHeight=1
  return w
 
+def require_prompt_inputs(cfg, shipment_ids):
+ missing=[]
+ def supplied(value):return isinstance(value,str) and bool(value.strip())
+ if not supplied(cfg.get('forwarder')):missing.append('指定货代（forwarder）')
+ for sid in shipment_ids:
+  if not supplied(cfg.get('match_country',{}).get(sid)):missing.append(f'{sid}：每票匹配国家（match_country）')
+  if not supplied(cfg.get('amazon_reference_ids',{}).get(sid)):missing.append(f'{sid}：Amazon Reference ID（amazon_reference_ids）')
+  if not supplied(cfg.get('routes',{}).get(sid)) and not supplied(cfg.get('route')):missing.append(f'{sid}：指定路线（route 或 routes）')
+ if missing:raise ValueError('请补充以下提示词信息后重新生成：\n- '+'\n- '.join(missing))
+
 def run(cfg,out):
+ shipment_data=[read_shipment(Path(path)) for path in cfg['shipments']]
+ require_prompt_inputs(cfg,list(dict.fromkeys(r['货件编号'] for data in shipment_data for r in data)))
+ cfg=dict(cfg);cfg['forwarder']=cfg['forwarder'].strip()
  out=Path(out);out.mkdir(parents=True,exist_ok=True)
  local_path=ROOT/'assets/defaults.local.json'
  local_defaults=json.loads(local_path.read_text(encoding='utf-8-sig')) if local_path.exists() else {}
@@ -99,8 +112,7 @@ def run(cfg,out):
  products=[dict(zip(heads,[c.value for c in row]))|{'_row':row[0].row} for row in list(ps)[1:]]
  images={im.anchor._from.row+1:im._data() for im in ps._images}
  rows=[];issues=[]; shipments={}
- for path in cfg['shipments']:
-  data=read_shipment(Path(path))
+ for data in shipment_data:
   ids=set(d['货件编号'] for d in data)
   if len(ids)!=1: raise ValueError('每份表一须对应一个货件')
   sid=next(iter(ids))

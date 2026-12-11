@@ -1,0 +1,36 @@
+import unittest
+from tempfile import TemporaryDirectory
+from pathlib import Path
+import openpyxl
+from run import require_prompt_inputs, run
+
+class PromptInputTests(unittest.TestCase):
+ def complete(self):
+  return {'forwarder':'华洋达','match_country':{'DEMO1':'甲国','DEMO2':'乙国'},'amazon_reference_ids':{'DEMO1':'REF1','DEMO2':'REF2'},'route':'DEMO-ROUTE'}
+ def test_all_missing_fields_are_listed(self):
+  with self.assertRaises(ValueError) as ctx:require_prompt_inputs({},['DEMO1','DEMO2'])
+  for label in ['指定货代','每票匹配国家','Amazon Reference ID','指定路线','DEMO1','DEMO2']:
+   self.assertIn(label,str(ctx.exception))
+ def test_each_field_is_mandatory_even_with_other_values(self):
+  for field in ('forwarder','match_country','amazon_reference_ids','route'):
+   for empty in (None,'','   '):
+    c=self.complete()
+    if field in ('match_country','amazon_reference_ids'):c[field]['DEMO2']=empty
+    else:c[field]=empty
+    with self.assertRaises(ValueError):require_prompt_inputs(c,['DEMO1','DEMO2'])
+ def test_route_per_shipment_and_shared_route(self):
+  c=self.complete();require_prompt_inputs(c,['DEMO1','DEMO2'])
+  c['route']='';c['routes']={'DEMO1':'ROUTE1','DEMO2':'ROUTE2'}
+  require_prompt_inputs(c,['DEMO1','DEMO2'])
+  c['routes']['DEMO2']=' '
+  with self.assertRaises(ValueError):require_prompt_inputs(c,['DEMO1','DEMO2'])
+ def test_missing_inputs_stop_before_creating_outputs(self):
+  with TemporaryDirectory() as tmp:
+   path=Path(tmp)/'input.xlsx';out=Path(tmp)/'output'
+   w=openpyxl.Workbook();s=w.active
+   s.append(['货件编号','DEMO1']);s.append(['货件名称','测试'])
+   s.append(['SKU','FNSKU']);s.append(['SKU1','FNSKU1']);w.save(path)
+   with self.assertRaisesRegex(ValueError,'请补充'):run({'shipments':[str(path)]},out)
+   self.assertFalse(out.exists())
+
+if __name__=='__main__':unittest.main()
