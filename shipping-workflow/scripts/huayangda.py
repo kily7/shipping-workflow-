@@ -20,6 +20,19 @@ def warehouse_from_name(name, sheet):
  if len(candidates)!=1: raise ValueError('货件名称无法唯一提取有效FBA仓库编码，请通过 warehouses 明确填写')
  return next(iter(candidates))
 
+def recipient_country_code(country, warehouse_sheet):
+ # Use the forwarder's own country-code table, not guessed English initials.
+ query=str(country or '').strip().casefold()
+ matches=set()
+ for row in warehouse_sheet.iter_rows(min_row=2,values_only=True):
+  code=str(row[0] or '').strip().upper()
+  label=str(row[9] or '').strip() if len(row)>9 else ''
+  aliases={code.casefold(),label.casefold()}
+  aliases.update(part.strip().casefold() for part in re.split(r'[()（）]',label) if part.strip())
+  if query and query in aliases and re.fullmatch(r'[A-Z]{2}',code):matches.add(code)
+ if len(matches)!=1:raise ValueError('每票国家无法唯一转换为华洋达收件国家代码，请核对模板国家表：'+str(country))
+ return next(iter(matches))
+
 def patch_cell(xml, address, value):
  # Preserve the existing cell's style attributes, including number formats.
  pattern=r'<c\b([^>]*\br="'+address+r'"[^>]*?)(?:/>|>.*?</c>)'
@@ -83,7 +96,7 @@ def write_huayangda(cfg,defaults,sid,name,rows,destination,root):
  warehouse=cfg.get('warehouses',{}).get(sid) or warehouse_from_name(name,warehouses)
  if not any(r[1]==warehouse for r in warehouses.iter_rows(min_row=2,values_only=True)):raise ValueError('FBA仓库编码未在模板仓库表中找到：'+warehouse)
  route=resolve_route(channels,(cfg.get('routes',{}).get(sid) or '').strip() or cfg.get('route'))
- changes={'B2':defaults.get('客户编码') or 'HXGJ0','B3':sid,'B4':route,'B5':defaults.get('报关方式') or '报关','B6':defaults.get('清关方式') or '包税','B7':sum(Decimal(str(r['箱子总数'])) for r in rows),'B8':defaults.get('交货仓库') or '宁波仓','F2':warehouse}
+ changes={'B2':defaults.get('客户编码') or 'HXGJ0','B3':sid,'B4':route,'B5':defaults.get('报关方式') or '报关','B6':defaults.get('清关方式') or '包税','B7':sum(Decimal(str(r['箱子总数'])) for r in rows),'B8':defaults.get('交货仓库') or '宁波仓','F2':warehouse,'F3':recipient_country_code(cfg['match_country'][sid],warehouses)}
  # Clear old detail constants only; never replace an original formula.
  for row in sheet.iter_rows(min_row=18):
   for c in row:

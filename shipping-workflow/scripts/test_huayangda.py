@@ -1,11 +1,17 @@
 import unittest
 import openpyxl
-from huayangda import resolve_route, warehouse_from_name, patch_cell, match_detail_format
+from huayangda import resolve_route, warehouse_from_name, patch_cell, match_detail_format, recipient_country_code
 
 class HuayangdaTests(unittest.TestCase):
  def setUp(self):
   self.w=openpyxl.Workbook();self.s=self.w.active
   self.s.append(['类别','指定路线','说明']);self.s.append(['','CA-DEMO','测试线路']);self.s.append(['','CA-OTHER','测试线路'])
+ def test_recipient_country_code_uses_template_mapping(self):
+  s=self.w.create_sheet();s.append(['编码']+['']*8+['国家'])
+  s.append(['CA']+['']*8+['加拿大(Canada)']);s.append(['US']+['']*8+['美国(United States)'])
+  for name in ('加拿大','Canada','ca'):self.assertEqual(recipient_country_code(name,s),'CA')
+  self.assertEqual(recipient_country_code('美国',s),'US')
+  with self.assertRaises(ValueError):recipient_country_code('未知国家',s)
  def test_detail_rows_follow_first_row_without_changing_values(self):
   source='<worksheet><sheetData><row r="18" ht="80" customHeight="1"><c r="A18" s="69"/><c r="B18" s="27"/></row><row r="19"><c r="A19" s="1"><v>10</v></c><c r="B19"><f>A19*2</f><v>20</v></c></row></sheetData></worksheet>'
   out=match_detail_format(source,source,2)
