@@ -51,6 +51,31 @@ def patch_cell(xml, address, value):
   return xml[:match.start(2)]+contents[:position]+cell+contents[position:]+xml[match.end(2):]
  return xml.replace('</sheetData>','<row r="'+str(row)+'">'+cell+'</row></sheetData>')
 
+def match_detail_format(xml, reference_xml, count):
+ # The first detail row is the format master; values/formulas remain untouched.
+ source=re.search(r'<row\b([^>]*\br="18"[^>]*)>(.*?)</row>',reference_xml,re.S)
+ if not source: raise ValueError('华洋达模板缺少第18行格式参考')
+ styles={}
+ for cell in re.finditer(r'<c\b([^>]*?)>',source.group(2)):
+  addr=re.search(r'\br="([A-Z]+)18"',cell.group(1))
+  style=re.search(r'\bs="([^"]+)"',cell.group(1))
+  if addr:styles[addr.group(1)]=style.group(1) if style else None
+ for row in range(18,18+count):
+  pattern=r'<row\b[^>]*\br="'+str(row)+r'"[^>]*>(.*?)</row>'
+  match=re.search(pattern,xml,re.S)
+  if not match: raise ValueError('未找到商品明细行：'+str(row))
+  attrs=re.sub(r'\br="18"','r="'+str(row)+'"',source.group(1))
+  def cell_style(m):
+   tag=m.group();address=re.search(r'\br="([A-Z]+)\d+"',tag)
+   if not address or address.group(1) not in styles:return tag
+   tag=re.sub(r'\s+s="[^"]*"','',tag)
+   style=styles[address.group(1)]
+   if style is not None:tag=tag.replace('<c ','<c s="'+style+'" ',1)
+   return tag
+  contents=re.sub(r'<c\b[^>]*>',cell_style,match.group(1))
+  xml=xml[:match.start()]+'<row'+attrs+'>'+contents+'</row>'+xml[match.end():]
+ return xml
+
 def write_huayangda(cfg,defaults,sid,name,rows,destination,root):
  template=cfg.get('forwarder_template',root/'assets/templates/华洋达模板.xlsx')
  w=openpyxl.load_workbook(template,data_only=False,read_only=True)
@@ -99,7 +124,9 @@ def write_huayangda(cfg,defaults,sid,name,rows,destination,root):
   target=next(r.attrib['Target'] for r in rels if r.attrib['Id']==rid)
   sheetpath=target.lstrip('/') if target.startswith('/') else 'xl/'+target
   xml=zin.read(sheetpath).decode('utf-8')
+  reference_xml=xml
   for addr,value in changes.items():xml=patch_cell(xml,addr,value)
+  xml=match_detail_format(xml,reference_xml,len(rows))
   # Clear cached results affected by changed lookup inputs, retain exact formula expressions.
   xml=re.sub(r'(<c\b[^>]*>)(.*?)(</c>)',lambda m:m.group(1)+re.sub(r'<v(?:\s[^>]*)?>.*?</v>','',m.group(2),flags=re.S)+m.group(3) if '<f' in m.group(2) else m.group(),xml,flags=re.S)
   additions=dict(pictures)

@@ -1,11 +1,19 @@
 import unittest
 import openpyxl
-from huayangda import resolve_route, warehouse_from_name, patch_cell
+from huayangda import resolve_route, warehouse_from_name, patch_cell, match_detail_format
 
 class HuayangdaTests(unittest.TestCase):
  def setUp(self):
   self.w=openpyxl.Workbook();self.s=self.w.active
   self.s.append(['类别','指定路线','说明']);self.s.append(['','CA-DEMO','测试线路']);self.s.append(['','CA-OTHER','测试线路'])
+ def test_detail_rows_follow_first_row_without_changing_values(self):
+  source='<worksheet><sheetData><row r="18" ht="80" customHeight="1"><c r="A18" s="69"/><c r="B18" s="27"/></row><row r="19"><c r="A19" s="1"><v>10</v></c><c r="B19"><f>A19*2</f><v>20</v></c></row></sheetData></worksheet>'
+  out=match_detail_format(source,source,2)
+  import xml.etree.ElementTree as ET
+  root=ET.fromstring(out);r=root.find("sheetData/row[@r='19']")
+  self.assertEqual(r.attrib['ht'],'80')
+  self.assertEqual(r[0].attrib['s'],'69');self.assertEqual(r[1].attrib['s'],'27')
+  self.assertEqual(r[0].find('v').text,'10');self.assertEqual(r[1].find('f').text,'A19*2')
  def test_route_code_and_ambiguous_description(self):
   self.assertEqual(resolve_route(self.s,'CA-DEMO'),'CA-DEMO')
   for q in ('','不存在','测试线路'):
