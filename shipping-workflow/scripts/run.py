@@ -1,5 +1,6 @@
 """Shipping workflow. Python 3.10+, openpyxl, xlrd, Pillow."""
 import argparse, csv, json, re, io
+from huayangda import write_huayangda
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
@@ -129,6 +130,11 @@ def run(cfg,out):
   if num(r['每箱件数'])*num(r['箱子总数'])!=num(r['商品总数']): raise ValueError('商品总数与箱数×每箱件数不一致')
   r['_price']=num(r['唯一/默认报关单价']);r['_amount']=r['_price']*num(r['箱子总数'])
  for sid,name in shipments.items():
+  selected=[r for r in rows if r['货件编号']==sid]
+  if cfg.get('forwarder')=='华洋达':
+   warehouse=write_huayangda(cfg,defaults,sid,name,selected,out/(safe(name)+'.xlsx'),ROOT)
+   cfg.setdefault('warehouses',{})[sid]=warehouse
+   continue
   w=openpyxl.load_workbook(cfg.get('forwarder_template',ROOT/'assets/templates/货代清单模板.xlsx'));s=w.active
   s._images=[]
   for row in s.iter_rows(min_row=2):

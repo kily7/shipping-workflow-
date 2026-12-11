@@ -34,3 +34,7 @@ description: 根据亚马逊发货信息和产品关联信息，生成关联宽�
 ## 本地敏感配置
 
 企业默认信息存放于 `assets/defaults.local.json`，已被 Git 忽略。其内容为中文字段名到值的 JSON 对象，支持“境内发货人”“生产销售单位”。优先级：本次配置 defaults > 本地 defaults.local.json > 通用默认值。首次克隆需填入上述企业信息并补齐本地 Excel 数据和模板。提示词中的这两个字段默认读取本地配置；没有配置时必须填写。
+
+## 华洋达路由
+
+指定货代为华洋达时读取需求基准及 references/rules.md 的华洋达章节，使用 assets/templates/华洋达模板.xlsx。收集指定路线，默认客户编码HXGJ0、报关方式报关、清关方式包税、交货仓库宁波仓；仓库默认从货件名称提取并与模板仓库表精确核对，总件数为本票CTN之和。新增参数 forwarder、route/routes。只写输入格与商品明细，保留原公式和格式，并提示用支持XLOOKUP的Excel/WPS重算。
