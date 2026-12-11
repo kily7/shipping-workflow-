@@ -16,7 +16,6 @@
 /inspection.txt
 /inspect_inputs.py
 /inspect_shipping.py
-/发货流程自动化实现.md
 # Private per-user configuration
 *.local.json
 *.local.yaml
