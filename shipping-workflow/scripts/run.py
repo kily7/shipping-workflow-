@@ -11,7 +11,7 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.drawing.image import Image
 ROOT=Path(__file__).resolve().parents[1]
 COMPANY=""
-DEFAULTS={"报送类型":1,"报送状态":2,"订单类型":"W","电商平台代码":"无","电商平台名称":"无","运杂费":0,"币制":"502","备注":"","计量单位":"007","明细币制":"502","明细备注":"","境内发货人":COMPANY,"生产销售单位":COMPANY,"出境关别":"3104 北仑海关","境外收货人":"Amazon.com, Inc.","监管方式":"9810","成交方式":"C&F"}
+DEFAULTS={"报送类型":1,"报送状态":2,"订单类型":"W","电商平台代码":"无","电商平台名称":"无","运杂费":0,"币制":"502","备注":"","计量单位":"007","明细币制":"502","明细备注":"","境内发货人":COMPANY,"生产销售单位":COMPANY,"出境关别":"3104 北仑海关","境外收货人":"Amazon.com, Inc.","监管方式":"9810","成交方式":"C&F","离境口岸":"宁波北仑港港区"}
 DROP={"包装箱重量（千克）","箱子长度（厘米）","箱子宽度（厘米）","箱子高度（厘米）"}
 def norm(v): return str(v or '').strip()
 def match_products(products, fnsku, country=None):
@@ -88,6 +88,16 @@ def order_country(cfg, shipment_ids):
  if len(countries)!=1:raise ValueError('合并订单包含不同国家，无法共用贸易国和抵运国，请按国家拆分订单')
  return next(iter(countries))
 
+def freight_unit_price(value):
+ if isinstance(value,bool):raise ValueError('运费单价必须为大于或等于0的有效数值（每千克）')
+ try:price=Decimal(str(value).strip())
+ except Exception:raise ValueError('请补充运费单价（freight_unit_price），填写每千克单价') from None
+ if not price.is_finite() or price<0:raise ValueError('运费单价必须为大于或等于0的有效数值（每千克）')
+ return price
+
+def calculate_freight(unit_price, gross_weight):
+ return freight_unit_price(unit_price)*num(gross_weight)
+
 def require_prompt_inputs(cfg, shipment_ids):
  missing=[]
  def supplied(value):return isinstance(value,str) and bool(value.strip())
@@ -96,6 +106,8 @@ def require_prompt_inputs(cfg, shipment_ids):
   if not supplied(cfg.get('match_country',{}).get(sid)):missing.append(f'{sid}：每票国家（产品匹配/贸易国/抵运国共用，match_country）')
   if not supplied(cfg.get('amazon_reference_ids',{}).get(sid)):missing.append(f'{sid}：Amazon Reference ID（amazon_reference_ids）')
   if not supplied(cfg.get('routes',{}).get(sid)) and not supplied(cfg.get('route')):missing.append(f'{sid}：指定路线（route 或 routes）')
+ try:freight_unit_price(cfg.get('freight_unit_price'))
+ except ValueError as exc:missing.append(str(exc))
  if missing:raise ValueError('请补充以下提示词信息后重新生成：\n- '+'\n- '.join(missing))
 
 def create_delivery_folder(base, shipment_data):
@@ -232,12 +244,11 @@ def run(cfg,out):
    vals=['','',r['中文报关名'],r['中文报关名'],qty,rate,boxes,l,b,h,vol,vol*boxes,net,net*boxes,gross,gross*boxes,price,amount]
    for col,v in enumerate(vals,1):put(g,i,col,v)
    ct+=boxes;gw+=gross*boxes;nw+=net*boxes
-  for addr,key in {'A4':'境内发货人','C4':'出境关别','A6':'境外收货人','A8':'生产销售单位','C8':'监管方式','H12':'成交方式'}.items():c[addr]=defaults[key]
+  for addr,key in {'A4':'境内发货人','C4':'出境关别','A6':'境外收货人','A8':'生产销售单位','C8':'监管方式','H12':'成交方式','L10':'离境口岸'}.items():c[addr]=defaults[key]
   c['C10']=country;c['F10']=country
   c['A10']=oid;c['C12']=float(ct);c['D12']=float(gw);c['F12']=float(nw)
-  freight=cfg.get('freight',{}).get(oid)
-  c['J12']=freight if freight is not None else '待填写运费'
-  if freight is None:issues.append(oid+': 请填写运费；当前报关资料为待补充版本')
+  freight=calculate_freight(cfg['freight_unit_price'],gw)
+  put(c,12,10,freight)
   warehouses=[cfg.get('warehouses',{}).get(sid,'') for sid in dict.fromkeys(r['货件编号'] for r in rs)]
   if not all(warehouses):issues.append(oid+': 请填写目标仓库代码')
   c['A15']='标记唛码及备注\n亚马逊仓库：'+','.join(filter(None,warehouses))+'；'+str(ct)+'箱；订单号：'+oid

@@ -12,12 +12,13 @@
   "warehouses": {
     "YOUR_SHIPMENT_ID": "YOUR_WAREHOUSE"
   },
-  "freight": {},
   "defaults": {
     "境内发货人": "",
-    "生产销售单位": ""
+    "生产销售单位": "",
+    "离境口岸": "宁波北仑港港区"
   },
   "forwarder": "",
   "route": "",
-  "routes": {}
+  "routes": {},
+  "freight_unit_price": null
 }
