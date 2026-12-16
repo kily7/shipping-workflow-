@@ -12,6 +12,7 @@
 ~$*
 # Generated output and raw extraction snapshots
 /outputs/
+/work/
 /inputs.json
 /inspection.txt
 /inspect_inputs.py

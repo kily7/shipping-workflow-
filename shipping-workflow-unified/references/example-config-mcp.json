@@ -1,0 +1,17 @@
+{
+  "source": "lingxing",
+  "shipment_ids": [
+    "YOUR_SHIPMENT_ID"
+  ],
+  "mcp_snapshot": "work/本次任务/snapshot.local.json",
+  "merge_groups": [],
+  "defaults": {
+    "境内发货人": "",
+    "生产销售单位": "",
+    "离境口岸": "宁波北仑港港区"
+  },
+  "forwarder": "",
+  "route": "",
+  "routes": {},
+  "freight_unit_price": null
+}

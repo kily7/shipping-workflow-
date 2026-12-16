@@ -1,0 +1,25 @@
+{
+  "source": "files",
+  "shipments": [
+    "本地资料/发货信息.xlsx"
+  ],
+  "match_country": {
+    "YOUR_SHIPMENT_ID": ""
+  },
+  "amazon_reference_ids": {
+    "YOUR_SHIPMENT_ID": ""
+  },
+  "merge_groups": [],
+  "warehouses": {
+    "YOUR_SHIPMENT_ID": "YOUR_WAREHOUSE"
+  },
+  "defaults": {
+    "境内发货人": "",
+    "生产销售单位": "",
+    "离境口岸": "宁波北仑港港区"
+  },
+  "forwarder": "",
+  "route": "",
+  "routes": {},
+  "freight_unit_price": null
+}
