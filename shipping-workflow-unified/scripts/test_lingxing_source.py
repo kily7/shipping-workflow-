@@ -7,6 +7,7 @@ from unittest.mock import patch
 import openpyxl
 from lingxing_source import load_snapshot
 from run import run
+from customs import build_plan
 
 def fixture():
     item = {'msku':'Seller SKU','fnsku':'FnCase','asin':'ASIN1','sku':'LOCAL','quantity':2}
@@ -19,8 +20,9 @@ def fixture():
                'local_sku':'LOCAL','product_id':9,'status_text':'停售'}
     product = {'id':9,'sku':'LOCAL','product_name':'锅','brand_name':'Brand',
                'spec_info':{'spec_pack_list':[{'is_default':1,'cg_product_gross_weight':'6',
-                 'cg_product_gross_weight_unit':'kg','cg_box_weight':'99'}]},
-               'product_declaration_list':{'customs_export_name':'锅','customs_declaration_hs_code':'007123',
+                 'cg_product_gross_weight_unit':'kg','cg_box_weight':'99',
+                 'cg_box_length':11,'cg_box_width':22,'cg_box_height':33,'cg_box_spec_unit':'cm'}]},
+               'product_declaration_list':{'customs_export_name':'锅','customs_import_name':'Pot','customs_declaration_hs_code':'007123',
                  'customs_import_price_list':[{'is_default':1,'customs_import_price':'10',
                                               'customs_import_price_currency':'USD'}]}}
     box = {'total':2,'productList':[{**item,'quantityInBox':1}],'length':10,'width':20,
@@ -45,6 +47,7 @@ class LingxingTests(unittest.TestCase):
         self.assertEqual(r['SKU'],'LOCAL');self.assertEqual(r['表一.SKU'],'Seller SKU')
         self.assertEqual(r['商品总数'],2);self.assertEqual(r['箱子总数'],2)
         self.assertEqual(r['单箱重量'],'7');self.assertEqual(r['单品毛重'],'6')
+        self.assertEqual([r[k] for k in ('外箱规格长','外箱规格宽','外箱规格高')],['11','22','33'])
         self.assertEqual(r['状态'],'停售');self.assertEqual(r['报关HSCODE'],'007123')
         self.assertEqual(r['箱号'],'');self.assertTrue(warnings)
         self.assertEqual(cfg['amazon_reference_ids']['FBA1'],'REF')
@@ -84,15 +87,17 @@ class LingxingTests(unittest.TestCase):
         # local business templates or producing actual shipping instructions.
         w=openpyxl.Workbook();w.save(root/'assets/templates/货代清单模板.xlsx')
         w=openpyxl.Workbook();w.active.title='订单导入模板';w.save(root/'assets/templates/B2B订单导入模板.xlsx')
-        customs=openpyxl.Workbook();customs.active.title='货物信息';customs.create_sheet('报关单信息')
+        def customs_stub(cfg,defaults,oid,rows,country,destination,root,order_details=None):
+            plan=build_plan(cfg,defaults,oid,rows,country,order_details)
+            Path(destination).write_text(json.dumps(plan,ensure_ascii=False),encoding='utf-8')
         cfg={**self.cfg,'forwarder':'其他','route':'测试','freight_unit_price':2,
              'defaults':{'境内发货人':'测试企业','生产销售单位':'测试企业'}}
-        with patch('run.ROOT',root),patch('run.legacy_template',return_value=customs):
+        with patch('run.ROOT',root),patch('run.write_customs',side_effect=customs_stub):
             out=run(cfg,Path(self.tmp.name)/'output')
         self.assertTrue((out/'关联宽表.xlsx').exists())
         self.assertTrue((out/'测试-TEST1.xlsx').exists())
         self.assertTrue((out/'测试-TEST1-订单申报.xlsx').exists())
-        self.assertTrue((out/'HX-FBA1.xlsx').exists())
+        self.assertTrue((out/'CA-FBA1-2.xls').exists())
         self.assertTrue((out/'数据来源.json').exists())
         report=json.loads((out/'生成报告.json').read_text(encoding='utf-8'))
         self.assertEqual(report['数据来源'],'lingxing')
@@ -113,14 +118,11 @@ class LingxingTests(unittest.TestCase):
                       'warehouses':{'FBA1':'TEST1'},'report_time':'20261215120000'})
         cfg['report_time']='20261215120000'
         (root/'assets/产品关联信息表.xlsx').write_bytes(products.read_bytes())
-        def fresh_customs(_):
-            w=openpyxl.Workbook();w.active.title='货物信息';w.create_sheet('报关单信息')
-            return w
-        with patch('run.ROOT',root),patch('run.legacy_template',side_effect=fresh_customs):
+        with patch('run.ROOT',root),patch('run.write_customs',side_effect=customs_stub):
             remote_out=run(cfg,Path(self.tmp.name)/'remote')
             local_out=run(local,Path(self.tmp.name)/'local')
             builtin_out=run({k:v for k,v in local.items() if k!='products'},Path(self.tmp.name)/'builtin')
-        for name in ('测试-TEST1.xlsx','测试-TEST1-订单申报.xlsx','HX-FBA1.xlsx'):
+        for name in ('测试-TEST1.xlsx','测试-TEST1-订单申报.xlsx'):
             a=openpyxl.load_workbook(remote_out/name);b=openpyxl.load_workbook(local_out/name)
             self.assertEqual(a.sheetnames,b.sheetnames)
             for sheet in a.sheetnames:self.assertEqual(list(a[sheet].values),list(b[sheet].values))
@@ -129,5 +131,7 @@ class LingxingTests(unittest.TestCase):
             c.close()
             a.close();b.close()
         self.assertEqual(json.loads((local_out/'数据来源.json').read_text(encoding='utf-8'))['source'],'files')
+        self.assertEqual((remote_out/'CA-FBA1-2.xls').read_text(encoding='utf-8'),(local_out/'CA-FBA1-2.xls').read_text(encoding='utf-8'))
+        self.assertEqual((remote_out/'CA-FBA1-2.xls').read_text(encoding='utf-8'),(builtin_out/'CA-FBA1-2.xls').read_text(encoding='utf-8'))
 
 if __name__=='__main__':unittest.main()

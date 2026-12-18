@@ -1,3 +1,9 @@
+## 2026-12-18 更新规则（优先于历史描述）
+
+1. 宽表的外箱规格长/宽/高及货箱长度/宽度/高度、图片/主图，必须来自产品资料。本地模式读取本地产品关联表及其中图片；MCP模式读取products_detail的产品默认/唯一箱规spec_info.spec_pack_list中cg_box_length/cg_box_width/cg_box_height及单位，图片从同产品pic_url下载。禁止使用货件或Listing的尺寸、图片填补；产品资料缺尺寸时报错，缺图报告。货件只提供数量/箱数等信息，实际箱重仍沿现有规则，不受本次尺寸来源变更影响。
+2. 未明确merge_groups时，多货件逐票生成多个文件夹，每个文件夹各有本票宽表、货代表、订单申报、报关资料和报告。明确合并的货件共用组文件夹，其余货件单独建目录。返回多个目录路径，不再默认用+把全部货件放进一个任务目录。
+3. 未合并订单编号=目的地大写两字母代码-货件编号-订单商品总数量，例如US-FBA123-150。总数量是该订单各商品行商品总数之和，不是箱数，不累计重复的整票表头数量。代码可从MCP同票目的地countryCode取得，或本地match_country映射；未知国家需填写destination_codes（货件编号到代码），不能猜缩写。英国用GB。明确合并订单沿既有HX-日期-票数规则；同日同票数合并组冲突时暂停。流程二订单编号、流程三出口合同I3（NO）、报关合同号及相关文件名均引用同一订单编号。
+
 # Lingxing MCP 数据入口
 
 本文件仅适用于选择 `source: "lingxing"` 的MCP分支。融合版同时支持files本地分支；选源规则见SKILL.md。由宿主模型使用已连接的 Lingxing MCP 获取数据；Python 脚本不直接调用 MCP，也不包含 API 密钥。先取数并保存可审计快照，再运行原有制表流程。不可把旧产品表作为 MCP 失败时的隐式兜底。
@@ -32,6 +38,7 @@
     "listings": [erp_listing业务data.list中的同店铺匹配对象],
     "products": [products_detail业务info对象],
     "images": {"产品ID字符串": "images/产品ID.png"},
+    "image_sources": {"产品ID字符串": "该products_detail返回的pic_url原文"},
     "shipment_items": [{"msku": "原文", "fnsku": "原文", "asin": "原文", "quantity": 单票件数}]
   }]
 }
@@ -47,7 +54,7 @@
 - 报关：`product_declaration_list`；报关单价依次选同店铺sid、同目的国（无店铺限定）、唯一默认条目；有歧义停止。平台限定尚不能可靠解析时停止核实，不忽略限定。现有模板按USD填写，非USD价格需明确换算后再运行，不自动换汇。
 - 清关材质/用途/价格：`product_clearance_list`。不得把采购成本当报关单价。
 - Listing：`local_sku/product_id/msku/fnsku/status_text/variant_text/seller_brand` 等。
-- 装箱：按货件、MSKU、FNSKU、ASIN、每箱件数、实际长宽高/重量、箱模板聚合。外箱尺寸和重量用该货件实际装箱值，默认产品箱规另存，不覆盖单品毛重。不同规格不强行平均；后续同HS异规格仍按原规则停止。
+- 装箱：按货件、MSKU、FNSKU、ASIN、每箱件数、实际长宽高/重量、箱模板聚合。外箱尺寸及单位仅用products_detail产品箱规，货件尺寸只作追溯；箱重仍用货件实际箱重，不覆盖单品毛重。不同规格不强行平均；后续同HS异规格仍按原规则停止。
 - 当前下游按单SKU整箱计算。混装箱不能重复记整箱重量和箱数，需先明确分摊/模板口径，当前适配器停止。
 - 箱号仅保留真实 `boxId`；接口缺失则留空并报告，可补查追踪/标签资料。绝不按数组序号拼接 `FBA…U000001`。此缺项不影响现有下游计算。
 - 单票比较装箱件数与任务件数；多票计划比较同票明细。整票箱数/件数虽在多行重复，不能求和作为订单总量。
@@ -59,3 +66,5 @@ MCP分支配置：`source:"lingxing"`、`shipment_ids:[…]`、`mcp_snapshot:"�
 适配器产出的 rows 接入原 run.py；不修改金额、HS归并、合并订单、净毛重口径、华洋达模板、运费算法及输出目录规则。运行命令仍为 `python scripts/run.py --config 参数.json --output 输出父目录`。
 
 本地分支设置 `source:"files"` 并传 shipments/products；只提供shipments的旧配置也支持。FNSKU原文精确匹配规则仅适用于该分支。MCP失败时不能自动切换本地表。
+
+提供images时必须同时提供image_sources，匹配同一产品pic_url；不能把Listing图下载后冒记为产品图。尺寸只读产品表，不用货件或Listing兜底。

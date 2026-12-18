@@ -47,8 +47,7 @@ def product_row(p, listing, country, store_id, country_code):
                 '单品规格高':'cg_product_height','单品规格单位':'cg_product_spec_unit',
                 '单品净重':'cg_product_net_weight','单品净重单位':'cg_product_net_weight_unit'}.items():
         r[k] = spec.get(v)
-    # Only single/default pack is safe for unit gross weight. Shipment box data
-    # below overrides outer box fields, never the unit gross weight.
+    # Dimensions and images belong to the local product, never shipment/Listing.
     packs = spec.get('spec_pack_list') or []
     pack = one([x for x in packs if x.get('is_default') == 1] or packs, '产品默认箱规')
     for k,v in {'单品毛重':'cg_product_gross_weight','单品毛重单位':'cg_product_gross_weight_unit',
@@ -56,6 +55,10 @@ def product_row(p, listing, country, store_id, country_code):
                 '包装规格高':'cg_package_height','包装规格单位':'cg_package_spec_unit'}.items():
         r[k] = pack.get(v)
     r['产品默认箱规'] = json.dumps(pack, ensure_ascii=False)
+    for target,key in [('外箱规格长','cg_box_length'),('外箱规格宽','cg_box_width'),('外箱规格高','cg_box_height')]:
+        r[target]=str(number(pack.get(key)))
+    r['外箱规格单位']=pack.get('cg_box_spec_unit')
+    if str(r['外箱规格单位']).lower()!='cm':raise ValueError('产品表外箱规格单位必须为cm')
     suppliers = p.get('supplier_list') or []
     primary = [x for x in suppliers if str(x.get('supplier_id')) == str(p.get('primary_supplier_id'))]
     if len(primary) == 1:
@@ -107,13 +110,18 @@ def load_snapshot(path, cfg):
     if {x['shipment_id'] for x in entries} != set(requested) or len(entries) != len(requested):
         raise ValueError('MCP快照与 shipment_ids 不一致')
     cfg = dict(cfg)
-    for k in ('match_country','amazon_reference_ids','warehouses'):
+    for k in ('match_country','amazon_reference_ids','warehouses','destination_codes'):
         cfg[k] = dict(cfg.get(k) or {})
     rows, data, warnings = [], [], []
     for entry in entries:
         sid = entry['shipment_id']; task = entry['task']; label = entry['label']
         store_id = task['sid']; plan = task['inboundPlanId']; internal = label['shipmentId']
         country = entry['country']
+        destination_code=(label.get('address') or {}).get('countryCode')
+        if destination_code:
+            old=cfg['destination_codes'].get(sid)
+            if old and old!=destination_code:raise ValueError('目的国代码与MCP目的地冲突')
+            cfg['destination_codes'][sid]=destination_code
         if not isinstance(country, str) or not country.strip():
             raise ValueError('缺少店铺目录核实的国家名称')
         if label['shipmentConfirmationId'] != sid or label['inboundPlanId'] != plan or label['sid'] != store_id:
@@ -136,9 +144,9 @@ def load_snapshot(path, cfg):
             item = products[0]
             msku, fnsku, asin = [exact(item[k]) for k in ('msku','fnsku','asin')]
             n = integer(box['total']); q = integer(item['quantityInBox'])
-            if str(box['lengthUnit']).lower() != 'cm' or str(box['weightUnit']).lower() != 'kg':
-                raise ValueError('实际装箱单位须为cm/kg，不自动猜测转换')
-            dims = tuple(str(number(box[k])) for k in ('length','width','height','weight'))
+            if str(box['weightUnit']).lower() != 'kg':
+                raise ValueError('实际装箱重量单位须为kg，不自动猜测转换')
+            dims = tuple(str(box.get(k,'')) for k in ('length','width','height'))+(str(number(box['weight'])),)
             key = (msku, fnsku, asin, q, dims, box.get('boxName'))
             g = grouped.setdefault(key, {'n':0,'box_ids':[],'item':item})
             g['n'] += n
@@ -163,8 +171,11 @@ def load_snapshot(path, cfg):
             if not listing.get('local_sku') or p.get('sku') != listing['local_sku'] or g['item'].get('sku') != p['sku']:
                 raise ValueError('装箱/Listing/本地产品SKU不一致或尚未配对')
             r = product_row(p,listing,country,store_id,(label.get('address') or {}).get('countryCode'))
-            for k,v in zip(('外箱规格长','外箱规格宽','外箱规格高','单箱重量'), dims): r[k] = v
-            r.update({'外箱规格单位':'cm','单箱重量单位':'kg','单箱数量(pcs)':q,
+            for column,key in [('货箱长度','外箱规格长'),('货箱宽度','外箱规格宽'),('货箱高度','外箱规格高')]:r[column]=r[key]
+            r['图片']=r.get('主图')
+            r['货件原始箱规']=json.dumps(dict(zip(('长','宽','高','重量'),dims)),ensure_ascii=False)
+            r['单箱重量']=dims[3]
+            r.update({'单箱重量单位':'kg','单箱数量(pcs)':q,
                       '表一.SKU':msku,'表一.FNSKU':fnsku,'商品名称':g['item'].get('title'),'ASIN':asin,
                       '原厂包装模板名称':template,'状况':g['item'].get('condition'),
                       '预处理类型':g['item'].get('prepType'),'每箱件数':q,'箱子总数':g['n'],'商品总数':q*g['n'],
@@ -175,6 +186,8 @@ def load_snapshot(path, cfg):
                       'MCP取数时间':snap['fetched_at'],'_image':None})
             image = (entry.get('images') or {}).get(str(p['id']))
             if image:
+                if (entry.get('image_sources') or {}).get(str(p['id']))!=p.get('pic_url') or not p.get('pic_url'):
+                    raise ValueError('图片必须从该本地产品pic_url下载，并在image_sources记录来源，不能使用货件或Listing图')
                 r['_image'] = (path.parent / image).read_bytes()
             else:
                 warnings.append(f'{sid}/{msku} 未提供本地主图文件，保留主图URL，输出不含嵌入图片')
