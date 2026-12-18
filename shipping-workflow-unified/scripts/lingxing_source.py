@@ -190,7 +190,7 @@ def load_snapshot(path, cfg):
                     raise ValueError('图片必须从该本地产品pic_url下载，并在image_sources记录来源，不能使用货件或Listing图')
                 r['_image'] = (path.parent / image).read_bytes()
             else:
-                warnings.append(f'{sid}/{msku} 未提供本地主图文件，保留主图URL，输出不含嵌入图片')
+                warnings.append(f'{sid}/{msku} 未提供本地主图文件，输出图片栏留空；产品URL仅保留在来源快照中')
             if not g['box_ids']: warnings.append(f'{sid}/{msku} 接口未提供真实箱号，箱号留空')
             rows.append(r); shipment_rows.append(r)
         data.append(shipment_rows)

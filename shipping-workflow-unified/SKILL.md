@@ -34,7 +34,7 @@ description: 使用本地产品关联表和用户货件表，或选择 Lingxing 
 1. 阅读 [MCP取数与快照契约](references/lingxing-source.md)。用help→search→action查询货件任务、标签、实际装箱、同店铺Listing及本地产品详情。国家、Reference ID、目的仓从同票数据取得，缺失再补充，用户值与接口冲突时核实。
 2. 收集货代、路线、运费单价及用户明确指定的合并组。以同店铺MSKU定位Listing并核对FNSKU/ASIN，再以产品ID关联本地产品并核对本地SKU；不得模糊匹配或取首条。数量不符、混装箱、身份冲突或关键资料缺失时停止。
 3. 保存本次原始响应和快照，配置source: lingxing、shipment_ids、mcp_snapshot。Python只离线处理快照，不发起MCP工具调用；缺快照时不能声称已实时取数。使用 [MCP配置示例](references/example-config-mcp.json)。
-4. 主图从本次产品URL保存本地并映射入快照；下载失败报告未嵌图。接口缺真实箱号时留空报告，不伪造。MCP仅取数，不自动创建货件、发货单或产品配对。
+4. 主图下载在获准的本机网络环境执行：调用exec_command时设置sandbox_permissions: "require_escalated"，沿用当前系统代理，不修改网络或代理设置。仅从本次产品pic_url下载至本次快照旁的images/目录；成功并确认文件可读后填写images和image_sources映射，再生成资料。具体步骤见[MCP主图下载](references/lingxing-source.md#主图下载执行环境)。获准环境仍下载失败时报告未嵌图，不写入虚假成功映射。接口缺真实箱号时留空报告，不伪造。MCP仅取数，不自动创建货件、发货单或产品配对。
 
 ## 共用生成入口
 
@@ -60,3 +60,5 @@ description: 使用本地产品关联表和用户货件表，或选择 Lingxing 
 这是独立的融合版，不修改shipping-workflow或shipping-workflow-lingxing。需求依据为本skill内的 [需求文档](references/发货流程自动化实现.md)，MCP入口规则见 [数据入口](references/lingxing-source.md)。后续修改仅同步本目录内的说明、规则、脚本和测试，不回写原skill或项目根目录旧需求文档。用户最新明确要求优先。
 
 流程三行数更正：以订单申报的信息行数、归并粒度和顺序为准，复用同一明细列表，不按货件原始商品行扩展。合同、发票、装箱单同步保持相同行数；最多6条限制针对订单申报行数。
+
+MCP图片展示规则：交付宽表的主图/图片栏和货代表的图片栏只嵌入图片，不填写URL或超链接；缺少可用图片时留空并报告。产品pic_url及image_sources仅保留在来源快照中用于下载与来源校验，不展示在交付表格中。

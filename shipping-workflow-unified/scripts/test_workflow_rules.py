@@ -45,7 +45,7 @@ class WorkflowRulesTests(unittest.TestCase):
    w=openpyxl.load_workbook(p/f'货件{i}-订单申报.xlsx');self.assertEqual(w['订单导入模板']['E4'].value,oid);w.close()
    w=openpyxl.load_workbook(p/'关联宽表.xlsx');r=dict(zip(next(w.active.values),list(w.active.values)[1]));w.close()
    self.assertEqual([r[k] for k in ('货箱长度','货箱宽度','货箱高度')],['11','22','33'])
-   self.assertEqual(r['主图'],'https://product.example/image.png')
+   self.assertIsNone(r['主图']);self.assertIsNone(r['图片'])
  def test_explicit_merge_keeps_group_and_returns_other_shipment_separately(self):
   cfg=self.config(3);cfg['merge_groups']=[['FBA1','FBA2']]
   result=self.execute(cfg)
@@ -69,6 +69,20 @@ class WorkflowRulesTests(unittest.TestCase):
   self.path.write_text(json.dumps(snap))
   _,_,rows,_=load_snapshot(self.path,cfg)
   self.assertEqual(rows[0]['_image'],image.read_bytes())
+ def test_mcp_exports_embed_images_without_url_text(self):
+  from PIL import Image
+  cfg=self.config(1);snap=json.loads(self.path.read_text());e=snap['shipments'][0]
+  image=self.base/'product.png';Image.new('RGB',(2,2),'red').save(image)
+  e['images']={'9':'product.png'};e['image_sources']={'9':e['products'][0]['pic_url']}
+  self.path.write_text(json.dumps(snap))
+  out=self.execute(cfg)
+  for name in ('关联宽表.xlsx','货件1.xlsx'):
+   w=openpyxl.load_workbook(out/name)
+   self.assertEqual(len(w.active._images),1)
+   self.assertFalse(any(isinstance(c.value,str) and c.value.startswith(('https://','http://')) for row in w.active for c in row))
+   w.close()
+  persisted=json.loads(self.path.read_text())['shipments'][0]
+  self.assertEqual(persisted['image_sources']['9'],e['products'][0]['pic_url'])
  def test_order_quantity_is_product_units_not_boxes(self):
   cfg={'match_country':{'FBA1':'美国'}}
   self.assertEqual(unmerged_order_id(cfg,'FBA1',[{'商品总数':20,'箱子总数':2},{'商品总数':5,'箱子总数':1}]),'US-FBA1-25')

@@ -13,7 +13,7 @@ flowchart TD
   E --> F[装箱数据 sta_packing_info<br/>取得MSKU/FNSKU/ASIN<br/>每箱件数、箱数、实际箱重、真实箱号]
   F --> G[Listing erp_listing<br/>同店铺+MSKU精确查询<br/>核对FNSKU/ASIN，取得product_id/local_sku]
   G --> H[产品详情 products_detail<br/>按product_id取产品<br/>核对本地SKU、取得报关/清关/箱规/图片]
-  H --> I[下载产品pic_url图片<br/>保存图片路径及原始URL映射]
+  H --> I[获准本机网络下载产品pic_url<br/>require_escalated，沿用系统代理<br/>验证图片后保存images及image_sources]
   I --> J[保存原始响应及snapshot.local.json<br/>记录本次取数时间]
   J --> K{离线适配校验通过？<br/>身份、箱数、件数、产品关联、单位}
   K -- 否 --> X[列出问题并停止后续制表<br/>不自动修改ERP或切换本地来源]
@@ -108,7 +108,7 @@ Reference ID、目的仓和目的国代码由标签amazonReferenceId、warehouse
 |包装规格长/宽/高/单位|所选产品箱规cg_package_length/width/height、cg_package_spec_unit|
 |外箱规格长/宽/高/单位|所选产品箱规cg_box_length/width/height、cg_box_spec_unit|
 |货箱长度/宽度/高度|上述产品外箱规格长/宽/高的同值字段|
-|主图、图片|同一产品pic_url；下载后的图片嵌入主图列|
+|主图、图片|从同一产品pic_url下载的图片，交付主图/图片栏不显示URL|
 |单箱重量/单位|例外：来自该票实际装箱weight/weightUnit，按kg处理|
 |货件原始箱规|货件原始长宽高及重量JSON，仅追溯，不覆盖产品尺寸|
 |产品默认箱规|选中的产品箱规原始JSON|
@@ -117,7 +117,7 @@ Reference ID、目的仓和目的国代码由标签amazonReferenceId、warehouse
 
 产品箱规选择：有唯一is_default=1记录则使用，否则必须只有一条箱规；多条无法唯一确定则停止。产品外箱尺寸缺失或非正数、单位非cm时停止，不能使用货件或Listing尺寸填补。
 
-图片来自产品pic_url。快照images记录本地文件，image_sources记录原URL，两者必须对应同一产品。缺少下载图片时保留URL并报告未嵌图，不把Listing图当产品图。
+图片来自产品pic_url。宿主调用exec_command时设置sandbox_permissions: "require_escalated"，在获准的本机网络环境沿用当前系统代理下载，不修改网络设置。图片保存到本次快照旁images/目录，确认下载成功、文件非空且可被图片库解码后，再填写images相对路径和image_sources产品原始URL映射；保存快照后才运行制表。两者必须对应同一产品。缺少下载图片时交付图片栏留空并报告未嵌图，URL仅保存在来源快照，不把Listing图当产品图。
 
 ### 产品报关与清关字段
 
@@ -164,7 +164,7 @@ flowchart LR
 |总体积CBM|L×W×H×N÷1,000,000|
 |总净重|产品单品毛重×N（当前既定口径）|
 |总毛重|G×N|
-|产品图片上传|产品主图URL及可用嵌入图片|
+|产品图片上传|仅嵌入产品图片，不填写URL或超链接|
 |SKU|Listing.MSKU|
 |其他未映射列|空白，不带入样例数据|
 

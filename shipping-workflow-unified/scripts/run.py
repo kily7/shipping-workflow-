@@ -197,7 +197,7 @@ def run_loaded(cfg,out,source,shipment_data,source_warnings):
   if sid in shipments: raise ValueError('重复货件输入：'+sid)
   shipments[sid]=data[0]['货件名称']
   if source=='lingxing':
-   rows.extend(data)
+   rows.extend({**r,'主图':None,'图片':None} for r in data)
    continue
   for d in data:
    country=cfg['match_country'][sid].strip()
